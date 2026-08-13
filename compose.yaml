@@ -1,0 +1,20 @@
+services:
+  dev:
+    image: rocker/tidyverse:4.2.2
+    container_name: TUNAGU-dev
+
+    stdin_open: true
+    tty: true
+
+    ports:
+      - "3838:3838"  # Shiny Server
+
+    env_file:
+      - ./.env.local
+
+    volumes:
+      - ".:/workspaces"
+
+    working_dir: /workspaces
+
+    command: "/bin/bash"
