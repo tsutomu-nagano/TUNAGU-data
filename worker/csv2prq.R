@@ -37,10 +37,10 @@ purrr::map(function(statcode){
 
     if (file.exists(dest)){
 
-        ids <- base %>% select(`@id`,FORMAT) %>% mutate(flg = "1")
+        ids <- base %>% select(URL) %>% mutate(flg = "1")
 
         read_parquet(dest) %>%
-        left_join(ids, by = c("@id", "FORMAT")) %>%
+        left_join(ids, by = c("URL")) %>%
         filter(is.na(flg)) %>%
         select(-flg) %>%
         bind_rows(base) %>%
