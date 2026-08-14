@@ -1,2 +1,4 @@
 .env.local
 temp/
+PROJECT_STATUS.md
+exec.sh
