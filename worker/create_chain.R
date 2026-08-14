@@ -5,16 +5,13 @@ library(tidyr)
 library(stringr)
 library(readr)
 library(digest)
+library(glue)
 
 
 args <- commandArgs(trailingOnly = T)
 
 src_dir <- args[1]
 dest_dir <- args[2]
-
-src_dir <- "resource/org"
-dest_dir <- "resource/chain"
-
 
 if (dir.exists(dest_dir)){
     unlink(dest_dir, recursive = TRUE, force = TRUE)
