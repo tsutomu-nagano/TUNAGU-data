@@ -28,7 +28,8 @@ purrr::map(function(statcode){
     str_subset(statcode) %>%
     purrr::map_dfr(function(src){
 
-        read_csv(src, col_types = cols(.default = "c"))
+        read_csv(src, col_types = cols(.default = "c")) %>%
+        filter(FORMAT != "DB")
 
     }) %>%
     bind_rows
@@ -36,12 +37,12 @@ purrr::map(function(statcode){
 
     if (file.exists(dest)){
 
-        ids <- base %>% select(`@id`,FORMAT) %>% mutate(is_new = TRUE)
+        ids <- base %>% select(`@id`,FORMAT) %>% mutate(flg = "1")
 
         read_parquet(dest) %>%
         left_join(ids, by = c("@id", "FORMAT")) %>%
-        filter(!is.na(is_new)) %>%
-        select(-is_new) %>%
+        filter(is.na(flg)) %>%
+        select(-flg) %>%
         bind_rows(base) %>%
         write_parquet(dest)
         
