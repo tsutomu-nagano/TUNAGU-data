@@ -9,16 +9,19 @@ library(rvest)
 library(jsonlite)
 
 
-get_catalog_core <- function(statcode, appid, dest){
+get_catalog_core <- function(statcode = NA, appid, dest, updated_date){
 
-    stat.dir <- glue("{dest}/{statcode}")
-    print(stat.dir)
-    if (!dir.exists(stat.dir)){
-        dir.create(stat.dir, recursive = TRUE)
+    print(statcode)
+
+    stat.dir <- glue("{dest}/{replace_na(statcode,'00000000')}")
+
+    if (is.na(statcode)){
+        statcode.condition <- ""
+    } else {
+        statcode.condition <- glue("&statsCode={statcode}")
     }
 
-    url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}&statsCode={statcode}&startPosition=1&limit=1&updatedDate=20260805")
-    print(url)
+    url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition=1&limit=1&updatedDate={updated_date}")
 
     res <- RETRY(
             "GET",
@@ -34,6 +37,11 @@ get_catalog_core <- function(statcode, appid, dest){
 
     if (total > 0){
 
+        print(stat.dir)
+        if (!dir.exists(stat.dir)){
+            dir.create(stat.dir, recursive = TRUE)
+        }
+
         count <- 100
         for (i in seq(1, total, by = count)) {
 
@@ -41,7 +49,7 @@ get_catalog_core <- function(statcode, appid, dest){
 
             if (!file.exists(dest)){
 
-                url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}&statsCode={statcode}&startPosition={i}&limit={count}&updatedDate=20260805")
+                url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition={i}&limit={count}&updatedDate={updated_date}")
                 res <- RETRY("GET", url)
 
                 txt <- content(res, as = "text", encoding = "UTF-8")
@@ -67,7 +75,7 @@ get_catalog_core <- function(statcode, appid, dest){
 
 
 
-get_catalog <- function(appid, dest_dir){
+get_catalog <- function(appid, dest_dir, updated_date){
 
     url <- glue("https://www.e-stat.go.jp/stat-search?page=1")
 
@@ -103,15 +111,33 @@ get_catalog <- function(appid, dest_dir){
         str_subset("[0-9]{8}") %>%
         # .[2] %>%
         purrr::map(function(statcode){
-            get_catalog_core(statcode, appid, dest_dir)
+            get_catalog_core(statcode, appid, dest_dir, updated_date)
         })
 
     })
 
 }
 
+args <- commandArgs(trailingOnly = T)
 
+updated_date <- args[1]
+mode <- args[2]
 
 appid <- Sys.getenv("APPID")
 
-get_catalog(appid, "temp/json")
+
+
+if (dir.exists("temp/json")){
+    unlink("temp/json", recursive = TRUE, force = TRUE)
+}
+dir.create("temp/json", recursive = TRUE)
+
+
+if (mode == "stat"){
+    get_catalog(appid, "temp/json", updated_date)
+}
+
+if (mode == "all"){
+    get_catalog_core(as.character(NA), appid, "temp/json", updated_date)
+}
+

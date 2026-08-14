@@ -82,8 +82,11 @@ args <- commandArgs(trailingOnly = T)
 src_dir <- args[1]
 dest_dir <- args[2]
 
-src_dir <- "temp/json"
-dest_dir <- "temp/csv"
+
+if (dir.exists(dest_dir)){
+    unlink(dest_dir, recursive = TRUE, force = TRUE)
+}
+dir.create(dest_dir, recursive = TRUE)
 
 list.files(src_dir, full.names = TRUE, recursive = TRUE) %>%
 purrr::map(function(src){
@@ -126,6 +129,25 @@ purrr::map(function(src){
 
     }
 
+    if (statcode == "00000000"){
+        read_csv(dest, col_types = cols(.default = "c")) %>%
+        mutate(key = STATCODE) %>%
+        nest(data = -key) %>%
+        mutate(w = purrr::pmap(
+            list(key, data),
+            function(key, data){
 
+                div.dir <- glue("{dest_dir}/{key}")
+                if (!dir.exists(div.dir)){
+                    dir.create(div.dir, recursive = TRUE)
+                }
+
+                data %>%
+                write_excel_csv(glue("{div.dir}/catalog_1.csv"), quote = "all")
+
+            }))
+        
+        unlink(stat.dir, recursive = TRUE, force = TRUE)
+    }
 
 })
