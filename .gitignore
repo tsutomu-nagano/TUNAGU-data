@@ -2,3 +2,5 @@
 temp/
 PROJECT_STATUS.md
 exec.sh
+
+worker/test.R
