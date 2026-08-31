@@ -30,7 +30,7 @@ jobs:
         # uses: r-lib/actions/setup-renv@v2
 
       - name: Run R script for Get e-Stat Data
-        run:  Rscript ./worker/R/getter.R $ROOT_DIR "20260831" "stat"
+        run:  Rscript ./worker/getter.R $ROOT_DIR "20260831" "stat"
 
       # - name: Commit changes
       #   run: |
