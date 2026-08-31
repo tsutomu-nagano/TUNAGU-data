@@ -9,7 +9,7 @@ library(rvest)
 library(jsonlite)
 
 
-get_catalog_core <- function(statcode = NA, appid, dest, updated_date){
+get_catalog_core <- function(statcode = NA, appid, dest, updated_date = NA){
 
     print(statcode)
 
@@ -21,7 +21,14 @@ get_catalog_core <- function(statcode = NA, appid, dest, updated_date){
         statcode.condition <- glue("&statsCode={statcode}")
     }
 
-    url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition=1&limit=1&updatedDate={updated_date}")
+    if (is.na(updated_date)){
+        updated_date.condition <- ""
+    } else {
+        updated_date.condition <- glue("&updatedDate={updated_date}")
+    }
+
+
+    url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition=1&limit=1{updated_date.condition}")
 
     res <- RETRY(
             "GET",
@@ -49,7 +56,7 @@ get_catalog_core <- function(statcode = NA, appid, dest, updated_date){
 
             if (!file.exists(dest)){
 
-                url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition={i}&limit={count}&updatedDate={updated_date}")
+                url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition={i}&limit={count}{updated_date.condition}")
                 res <- RETRY("GET", url)
 
                 txt <- content(res, as = "text", encoding = "UTF-8")
@@ -120,24 +127,28 @@ get_catalog <- function(appid, dest_dir, updated_date){
 
 args <- commandArgs(trailingOnly = T)
 
-updated_date <- args[1]
-mode <- args[2]
+root_dir <- args[1]
+updated_date <- args[2]
+mode <- args[3]
 
 appid <- Sys.getenv("APPID")
 
 
 
-if (dir.exists("temp/json")){
-    unlink("temp/json", recursive = TRUE, force = TRUE)
+temp_dir <- glue("{root_dir}/temp/json")
+
+
+if (dir.exists(temp_dir)){
+    unlink(temp_dir, recursive = TRUE, force = TRUE)
 }
-dir.create("temp/json", recursive = TRUE)
+dir.create(temp_dir, recursive = TRUE)
 
 
 if (mode == "stat"){
-    get_catalog(appid, "temp/json", updated_date)
+    get_catalog(appid, temp_dir, as.character(NA))
 }
 
 if (mode == "all"){
-    get_catalog_core(as.character(NA), appid, "temp/json", updated_date)
+    get_catalog_core(as.character(NA), appid, temp_dir, updated_date)
 }
 

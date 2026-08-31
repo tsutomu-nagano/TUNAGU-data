@@ -20,7 +20,7 @@ jobs:
 
     env:
       APPID: ${{ secrets.APPID_ESTATAPI }}
-      ROOT_DIR: ./resource
+      ROOT_DIR: .
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,28 +30,22 @@ jobs:
         # uses: r-lib/actions/setup-renv@v2
 
       - name: Run R script for Get e-Stat Data
-        run:  Rscript ./worker/R/getter.R $ROOT_DIR
+        run:  Rscript ./worker/R/getter.R $ROOT_DIR "20260831" "stat"
 
-      - name: Run R script for Get e-Stat Data for statinfo
-        run:  Rscript ./worker/R/get_stat_info.R $ROOT_DIR
-
-      # - name: Run R script for Get e-Stat Data
-      #   run:  ls ./resource -R -all
-
-      - name: Commit changes
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
-          git add $ROOT_DIR
-          if git diff-index --quiet HEAD --; then
-            echo "No changes to commit"
-          else
-            git commit -m "resource update [bot] "
-          fi
+      # - name: Commit changes
+      #   run: |
+      #     git config --global user.name "github-actions[bot]"
+      #     git config --global user.email "github-actions[bot]@users.noreply.github.com"
+      #     git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+      #     git add $ROOT_DIR
+      #     if git diff-index --quiet HEAD --; then
+      #       echo "No changes to commit"
+      #     else
+      #       git commit -m "resource update [bot] "
+      #     fi
   
-      - name: Push changes
-        uses: ad-m/github-push-action@v1.3.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          branch: main
+      # - name: Push changes
+      #   uses: ad-m/github-push-action@v1.3.0
+      #   with:
+      #     github_token: ${{ secrets.GITHUB_TOKEN }}
+      #     branch: main
