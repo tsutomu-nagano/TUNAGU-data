@@ -57,7 +57,11 @@ get_catalog_core <- function(statcode = NA, appid, dest, updated_date = NA){
             if (!file.exists(dest)){
 
                 url <- glue("https://api.e-stat.go.jp/rest/3.0/app/json/getDataCatalog?appId={appid}{statcode.condition}&startPosition={i}&limit={count}{updated_date.condition}")
-                res <- RETRY("GET", url)
+                res <- RETRY("GET", url,
+                            times = 5,          # 最大リトライ回数
+                            pause_base = 2,     # 待機秒（指数バックオフのベース）
+                            pause_cap = 20      # 最大待機秒
+                            )
 
                 txt <- content(res, as = "text", encoding = "UTF-8")
 
