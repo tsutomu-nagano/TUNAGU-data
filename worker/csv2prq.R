@@ -36,7 +36,7 @@ if (mode == "full" && (is.na(manifest_path) || !file.exists(manifest_path))){
 guard_ratio <- as.numeric(Sys.getenv("CATALOG_GUARD_RATIO", "0.8"))
 
 resource_dir <- dirname(dest_dir)
-today <- format(Sys.Date(), "%Y-%m-%d")
+today <- format(as.Date(Sys.time(), tz = "Asia/Tokyo"), "%Y-%m-%d")  # ランナーはUTCなのでJSTで日付を取る
 
 manifest <- NULL
 if (mode == "full"){
