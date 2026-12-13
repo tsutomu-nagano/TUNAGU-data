@@ -17,6 +17,9 @@ library(arrow)
 # キーは URL ではなく @id（statInfId）を使う。
 # 削除した行は <dest_dir>/../deleted/<YYYY-MM-DD>.csv にログとして残す。
 # 照合結果は <dest_dir>/../sync_state.csv に記録する（選定スクリプトが参照）。
+# 急減ガードで保留された調査のうち、正当な減少と確認できたものは
+# <dest_dir>/../force_accept.csv に statcode を書くと次回照合で強制反映される。
+# 反映できたらその行は自動で消える（1回限り）。マニフェスト不完全は強制でも止まる。
 
 args <- commandArgs(trailingOnly = T)
 
@@ -43,6 +46,14 @@ if (mode == "full"){
     manifest <- read_csv(manifest_path, col_types = cols(.default = "c")) %>%
         mutate(across(c(total_datasets, pages_expected, pages_fetched), as.integer))
 }
+
+# 強制反映リスト（急減ガードの例外）。statcode は文字列で読む（先頭ゼロ保持）
+force_path <- glue("{resource_dir}/force_accept.csv")
+force_accept <- tibble(statcode = character())
+if (mode == "full" && file.exists(force_path)){
+    force_accept <- read_csv(force_path, col_types = cols(.default = "c"))
+}
+force_consumed <- character()
 
 files <- list.files(src_dir, full.names = TRUE, recursive = TRUE)
 
@@ -126,8 +137,9 @@ for (statcode in statcodes){
         }
 
         # 急減ガード: 0件、または既存の guard_ratio 未満への減少は保留する。
-        # 調査自体の廃止など正当な急減は、ログを見て手動で反映する。
-        if (!is.null(old) && prev_count > 0 &&
+        # 調査自体の廃止など正当な急減は、force_accept.csv に書いて強制反映する。
+        forced <- statcode %in% force_accept$statcode
+        if (!forced && !is.null(old) && prev_count > 0 &&
             (nrow(base) == 0 || nrow(base) < prev_count * guard_ratio)){
             print(glue("{statcode}: HELD (prev={prev_count} new={nrow(base)}), not replaced"))
             sync_rows[[statcode]] <- tibble(
@@ -142,6 +154,13 @@ for (statcode in statcodes){
 
         if (nrow(base) > 0){
             base %>% write_parquet(dest)
+        } else if (file.exists(dest)){
+            # 0件への置換（強制反映時など）は古いparquet自体を消す
+            unlink(dest)
+        }
+        if (forced){
+            force_consumed <- c(force_consumed, statcode)
+            print(glue("{statcode}: FORCE ACCEPTED (guard bypassed via force_accept.csv)"))
         }
         print(glue("{statcode}: replace prev={prev_count} new={nrow(base)} deleted={nrow(deleted)}"))
 
@@ -183,4 +202,12 @@ if (mode == "full" && length(sync_rows) > 0){
         arrange(statcode) %>%
         write_excel_csv(state_path, quote = "all")
     print(glue("sync_state updated: {state_path}"))
+}
+
+# 強制反映できた調査はリストから消す（1回限り。次回の急減は再びガードが止める）
+if (length(force_consumed) > 0){
+    force_accept %>%
+        filter(!statcode %in% force_consumed) %>%
+        write_excel_csv(force_path, quote = "all")
+    print(glue("force_accept consumed: {paste(force_consumed, collapse = ', ')}"))
 }
