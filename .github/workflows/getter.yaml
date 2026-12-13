@@ -1,6 +1,8 @@
 name: Get e-Stat Data
 
 on:
+  schedule:
+    - cron: '0 15 * * *' # 毎日 0:00(JST) に実行
   workflow_call:
     secrets:
       APPID_ESTATAPI:
@@ -13,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write  
+      contents: write
 
     container:
       image: rocker/tidyverse:4.2.2
@@ -26,26 +28,43 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install packages
-        run: install2.r RPostgreSQL
-        # uses: r-lib/actions/setup-renv@v2
+        # arrow: csv2prq.R / select_reconcile.R、httr2: getter.R の library()
+        run: install2.r arrow httr2
 
-      - name: Run R script for Get e-Stat Data
-        run:  Rscript ./worker/getter.R $ROOT_DIR "20260831" "stat"
+      # 1. 日次増分: 前日以降に更新されたデータセットだけ取得して upsert
+      #    （削除はここでは判定しない）
+      - name: Get incremental catalog (updatedDate)
+        run: |
+          YESTERDAY=$(TZ=Asia/Tokyo date -d yesterday +%Y%m%d)
+          Rscript ./worker/getter.R $ROOT_DIR "$YESTERDAY" "all"
+          Rscript ./worker/json2csv.R ./temp/json ./temp/csv
+          Rscript ./worker/csv2prq.R ./temp/csv ./resource/org upsert
 
-      # - name: Commit changes
-      #   run: |
-      #     git config --global user.name "github-actions[bot]"
-      #     git config --global user.email "github-actions[bot]@users.noreply.github.com"
-      #     git config --global --add safe.directory "${GITHUB_WORKSPACE}"
-      #     git add $ROOT_DIR
-      #     if git diff-index --quiet HEAD --; then
-      #       echo "No changes to commit"
-      #     else
-      #       git commit -m "resource update [bot] "
-      #     fi
-  
-      # - name: Push changes
-      #   uses: ad-m/github-push-action@v1.3.0
-      #   with:
-      #     github_token: ${{ secrets.GITHUB_TOKEN }}
-      #     branch: main
+      # 2. 照合: 7日周期で調査を順に全件取得し、置換マージで削除を反映
+      - name: Reconcile catalog (rotating, 7-day cycle)
+        run: |
+          Rscript ./worker/select_reconcile.R ./resource ./temp/reconcile_statcodes.txt 7
+          Rscript ./worker/getter.R $ROOT_DIR "NA" "reconcile" ./temp/reconcile_statcodes.txt
+          Rscript ./worker/json2csv.R ./temp/json ./temp/csv
+          Rscript ./worker/csv2prq.R ./temp/csv ./resource/org full ./temp/manifest.csv
+
+      - name: Update lastupdate
+        run: TZ=Asia/Tokyo date +%Y%m%d > ./resource/lastupdate.txt
+
+      - name: Commit changes
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+          git add ./resource
+          if git diff-index --quiet HEAD --; then
+            echo "No changes to commit"
+          else
+            git commit -m "resource update [bot] "
+          fi
+
+      - name: Push changes
+        uses: ad-m/github-push-action@v1.3.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          branch: main
