@@ -142,8 +142,10 @@ purrr::map(function(src){
                     dir.create(div.dir, recursive = TRUE)
                 }
 
+                # ページごとに別ファイルにする（catalog_1.csv 固定だと
+                # 複数ページある増分取得で前のページが上書きされて消える）
                 data %>%
-                write_excel_csv(glue("{div.dir}/catalog_1.csv"), quote = "all")
+                write_excel_csv(glue("{div.dir}/{filename}"), quote = "all")
 
             }))
         
