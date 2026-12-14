@@ -2,7 +2,12 @@ name: Get e-Stat Data
 
 on:
   schedule:
-    - cron: '0 15 * * *' # 毎日 0:00(JST) に実行
+    # GitHubのscheduleは発火しないことがあるため複数回リクエストする。
+    # 当日分が実行済みならガードステップでスキップする（手動実行は常に走る）
+    - cron: '7 15 * * *'  # 0:07(JST)
+    - cron: '37 15 * * *' # 0:37(JST)
+    - cron: '7 16 * * *'  # 1:07(JST)
+    - cron: '7 17 * * *'  # 2:07(JST)
   workflow_call:
     secrets:
       APPID_ESTATAPI:
@@ -27,13 +32,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Guard (skip if already done today)
+        id: guard
+        run: |
+          TODAY=$(TZ=Asia/Tokyo date +%Y%m%d)
+          LAST=$(cat ./resource/lastupdate.txt 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$LAST" = "$TODAY" ]; then
+            echo "Already updated today ($TODAY); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install packages
+        if: steps.guard.outputs.skip != 'true'
         # arrow: csv2prq.R / select_reconcile.R、httr2: getter.R の library()
         run: install2.r arrow httr2
 
       # 1. 日次増分: 前日以降に更新されたデータセットだけ取得して upsert
       #    （削除はここでは判定しない）
       - name: Get incremental catalog (updatedDate)
+        if: steps.guard.outputs.skip != 'true'
         run: |
           YESTERDAY=$(TZ=Asia/Tokyo date -d yesterday +%Y%m%d)
           Rscript ./worker/getter.R $ROOT_DIR "$YESTERDAY" "all"
@@ -42,6 +61,7 @@ jobs:
 
       # 2. 照合: 7日周期で調査を順に全件取得し、置換マージで削除を反映
       - name: Reconcile catalog (rotating, 7-day cycle)
+        if: steps.guard.outputs.skip != 'true'
         run: |
           Rscript ./worker/select_reconcile.R ./resource ./temp/reconcile_statcodes.txt 7
           Rscript ./worker/getter.R $ROOT_DIR "NA" "reconcile" ./temp/reconcile_statcodes.txt
@@ -49,9 +69,11 @@ jobs:
           Rscript ./worker/csv2prq.R ./temp/csv ./resource/org full ./temp/manifest.csv
 
       - name: Update lastupdate
+        if: steps.guard.outputs.skip != 'true'
         run: TZ=Asia/Tokyo date +%Y%m%d > ./resource/lastupdate.txt
 
       - name: Commit changes
+        if: steps.guard.outputs.skip != 'true'
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
@@ -64,6 +86,7 @@ jobs:
           fi
 
       - name: Push changes
+        if: steps.guard.outputs.skip != 'true'
         uses: ad-m/github-push-action@v1.3.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
