@@ -35,7 +35,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
+        with:
+          ref: main
+      
       - name: Guard (skip if already done today)
         id: guard
         run: |
